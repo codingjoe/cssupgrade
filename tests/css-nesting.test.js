@@ -555,6 +555,288 @@ input[type="email"] {
     )
   })
 
+  test("nest selector lists under a deeper shared prefix", () => {
+    assertTransform(
+      `.root .b {
+  color: red;
+}
+.root .a table {
+  color: blue;
+}
+.root .a tbody td, .root .a tbody th {
+  color: green;
+}`,
+      `.root {
+  .b {
+    color: red;
+  }
+  .a {
+    table {
+      color: blue;
+    }
+    tbody td, tbody th {
+      color: green;
+    }
+  }
+}`,
+    )
+  })
+
+  test("nest a deeper shared prefix below an existing subgroup", () => {
+    assertTransform(
+      `.root .b {
+  color: red;
+}
+.root .a table {
+  color: blue;
+}
+.root .a tbody td, .root .a tbody th {
+  color: green;
+}
+.root .a tbody tr {
+  color: black;
+}`,
+      `.root {
+  .b {
+    color: red;
+  }
+  .a {
+    table {
+      color: blue;
+    }
+    tbody {
+      td, th {
+        color: green;
+      }
+      tr {
+        color: black;
+      }
+    }
+  }
+}`,
+    )
+  })
+
+  test("rebase a deeper subgroup onto an ancestor prefix", () => {
+    assertTransform(
+      `.a .x {
+  color: red;
+}
+.a .y {
+  color: blue;
+}
+.a .b .c .d {
+  color: green;
+}
+.a .b .c .e {
+  color: black;
+}
+.a .b .d {
+  color: purple;
+}`,
+      `.a {
+  .x {
+    color: red;
+  }
+  .y {
+    color: blue;
+  }
+  .b {
+    .c {
+      .d {
+        color: green;
+      }
+      .e {
+        color: black;
+      }
+    }
+    .d {
+      color: purple;
+    }
+  }
+}`,
+    )
+  })
+
+  test("keep selector lists with divergent deeper prefixes as siblings", () => {
+    assertTransform(
+      `.a .b, .c .b {
+  color: red;
+}
+.a .b .x, .c .b .x {
+  color: blue;
+}
+.a .b .y, .c .b .y {
+  color: green;
+}`,
+      `.a .b, .c .b {
+  color: red;
+  .x {
+    color: blue;
+  }
+  .y {
+    color: green;
+  }
+}`,
+    )
+  })
+
+  test("keep a deeper subgroup that cannot form as siblings", () => {
+    assertTransform(
+      `.root .b {
+  color: red;
+}
+.root .a table {
+  color: blue;
+}
+.root .c {
+  color: green;
+}`,
+      `.root {
+  .b {
+    color: red;
+  }
+  .a table {
+    color: blue;
+  }
+  .c {
+    color: green;
+  }
+}`,
+    )
+  })
+
+  test("leave a selector list without a shared deeper prefix outside the group", () => {
+    assertTransform(
+      `.root .b {
+  color: red;
+}
+.root .a table {
+  color: blue;
+}
+.root .a tbody td, .x .a tbody th {
+  color: green;
+}`,
+      `.root {
+  .b {
+    color: red;
+  }
+  .a table {
+    color: blue;
+  }
+}
+.root .a tbody td, .x .a tbody th {
+  color: green;
+}`,
+    )
+  })
+
+  test("preserve comments around a deeper shared prefix", () => {
+    assertTransform(
+      `.root .b {
+  color: red;
+}
+/* before table */
+.root .a table {
+  color: blue;
+}
+/* before cells */
+.root .a tbody td, .root .a tbody th {
+  color: green;
+}`,
+      `.root {
+  .b {
+    color: red;
+  }
+  /* before table */
+  .a {
+    table {
+      color: blue;
+    }
+    /* before cells */
+    tbody td, tbody th {
+      color: green;
+    }
+  }
+}`,
+    )
+  })
+
+  test("keep a deeper child with a comment in its prelude outside the group", () => {
+    assertTransform(
+      `.root .b {
+  color: red;
+}
+.root .a table {
+  color: blue;
+}
+.root .a tbody td /* keep */, .root .a tbody th {
+  color: green;
+}`,
+      `.root {
+  .b {
+    color: red;
+  }
+  .a table {
+    color: blue;
+  }
+}
+.root .a tbody td /* keep */, .root .a tbody th {
+  color: green;
+}`,
+    )
+  })
+
+  test("keep a deeper pseudo-element prefix as siblings", () => {
+    assertTransform(
+      `.root .b {
+  color: red;
+}
+.root .a::before .c {
+  color: blue;
+}
+.root .a::before .d {
+  color: green;
+}`,
+      `.root {
+  .b {
+    color: red;
+  }
+  .a::before .c {
+    color: blue;
+  }
+  .a::before .d {
+    color: green;
+  }
+}`,
+    )
+  })
+
+  test("keep a sibling that ends at the deeper prefix outside the subgroup", () => {
+    assertTransform(
+      `.root .b {
+  color: red;
+}
+.root .a table {
+  color: blue;
+}
+.root .a {
+  color: green;
+}`,
+      `.root {
+  .b {
+    color: red;
+  }
+  .a table {
+    color: blue;
+  }
+  .a {
+    color: green;
+  }
+}`,
+    )
+  })
+
   test("nest rules with a shared child combinator prefix", () => {
     assertTransform(
       `.card > .title {
