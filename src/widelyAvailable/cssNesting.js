@@ -321,14 +321,13 @@ function findNestedPrelude(code, parent, child, comments) {
 }
 
 /**
- * Count the leading nodes that two selectors share.
+ * Count the leading nodes that a node array and a selector share.
  *
- * @param {import("css-tree").CssNode} left - First selector.
+ * @param {import("css-tree").CssNode[]} leftNodes - Nodes of the first selector.
  * @param {import("css-tree").CssNode} right - Second selector.
  * @returns {number} Number of equal leading nodes.
  */
-function countCommonPrefixNodes(left, right) {
-  const leftNodes = [...left.children]
+function countCommonPrefixNodes(leftNodes, right) {
   const rightNodes = [...right.children]
   const mismatch = leftNodes.findIndex(
     (node, index) =>
@@ -366,32 +365,23 @@ function trimTrailingCombinators(nodes) {
  * @returns {number} Smallest common prefix length.
  */
 function findSmallestCommonPrefixLength(leftSelectors, rightSelectors) {
-  return leftSelectors
-    .flatMap((left) =>
-      rightSelectors.map((right) => countCommonPrefixNodes(left, right)),
-    )
-    .reduce((smallest, length) => Math.min(smallest, length), Infinity)
+  const referenceNodes = [...leftSelectors[0].children]
+
+  return [...leftSelectors, ...rightSelectors].reduce(
+    (smallest, selector) =>
+      Math.min(smallest, countCommonPrefixNodes(referenceNodes, selector)),
+    Infinity,
+  )
 }
 
 /**
- * Find the selector prefix shared by two style rules.
+ * Find the selector prefix shared by two selector lists.
  *
- * @param {import("css-tree").CssNode} first - First style rule.
- * @param {import("css-tree").CssNode | undefined} second - Second style rule.
+ * @param {import("css-tree").CssNode[]} firstSelectors - Selectors of the first rule.
+ * @param {import("css-tree").CssNode[]} secondSelectors - Selectors of the second rule.
  * @returns {import("css-tree").CssNode[] | null} Shared nodes, or null without a prefix.
  */
-function findSharedPrefixNodes(first, second) {
-  switch (true) {
-    case second === undefined:
-      return null
-    case !isPlainRule(second):
-      return null
-    default:
-      break
-  }
-
-  const firstSelectors = [...first.prelude.children]
-  const secondSelectors = [...second.prelude.children]
+function findSharedPrefixNodesForSelectors(firstSelectors, secondSelectors) {
   const length = findSmallestCommonPrefixLength(firstSelectors, secondSelectors)
   const nodes = trimTrailingCombinators(
     [...firstSelectors[0].children].slice(0, length),
@@ -413,6 +403,27 @@ function findSharedPrefixNodes(first, second) {
 }
 
 /**
+ * Find the selector prefix shared by two style rules.
+ *
+ * @param {import("css-tree").CssNode} first - First style rule.
+ * @param {import("css-tree").CssNode | undefined} second - Second style rule.
+ * @returns {import("css-tree").CssNode[] | null} Shared nodes, or null without a prefix.
+ */
+function findSharedPrefixNodes(first, second) {
+  switch (true) {
+    case second === undefined:
+      return null
+    case !isPlainRule(second):
+      return null
+    default:
+      return findSharedPrefixNodesForSelectors(
+        [...first.prelude.children],
+        [...second.prelude.children],
+      )
+  }
+}
+
+/**
  * Create a selector node from shared selector nodes.
  *
  * @param {import("css-tree").CssNode[]} nodes - Shared selector nodes.
@@ -426,6 +437,83 @@ function createPrefixSelector(nodes) {
       end: nodes.at(-1).loc.end,
     },
     children: nodes,
+  }
+}
+
+/**
+ * Read the selectors that a group was built from.
+ *
+ * @param {Object} group - Group to inspect.
+ * @returns {import("css-tree").CssNode[]} Selectors of the group.
+ */
+function findGroupSelectors(group) {
+  switch (group.node) {
+    case null:
+      return [group.selector]
+    default:
+      return [...group.node.prelude.children]
+  }
+}
+
+/**
+ * Find the selector and prelude of a deeper shared prefix.
+ *
+ * @param {string} code - CSS source text.
+ * @param {import("css-tree").CssNode[]} parentSelectors - Selectors of the parent group.
+ * @param {import("css-tree").CssNode[]} nodes - Shared selector nodes.
+ * @returns {{selector: import("css-tree").CssNode, prelude: string} | null} Prefix data, or null when the prefix cannot nest.
+ */
+function findPrefixData(code, parentSelectors, nodes) {
+  const selector = createPrefixSelector(nodes)
+  const preludes = parentSelectors.map((parentSelector) => {
+    const remainder = matchSelectorPrefix(code, [...parentSelector.children], selector)
+
+    switch (remainder) {
+      case null:
+        return null
+      default:
+        return renderNestedSelector(remainder)
+    }
+  })
+
+  switch (true) {
+    case preludes.some((prelude) => prelude === null):
+      return null
+    default:
+      return { selector, prelude: preludes[0] }
+  }
+}
+
+/**
+ * Rebase a group onto a deeper selector prefix.
+ *
+ * @param {string} code - CSS source text.
+ * @param {Object} group - Group to rebase.
+ * @param {import("css-tree").CssNode} selector - Deeper prefix selector.
+ * @param {SourceRange[]} comments - Comment ranges.
+ * @returns {Object} Copy with the nested prelude.
+ */
+function rebaseGroup(code, group, selector, comments) {
+  switch (group.node) {
+    case null: {
+      const remainder = matchSelectorPrefix(
+        code,
+        [...selector.children],
+        group.selector,
+      )
+
+      return { ...group, prelude: renderNestedSelector(remainder) }
+    }
+    default: {
+      const prelude = findNestedPreludeForSelectors(
+        code,
+        [selector],
+        group.node,
+        comments,
+      )
+
+      return { ...group, prelude }
+    }
   }
 }
 
@@ -550,13 +638,89 @@ class NestingModernizer {
       children: [],
       leadingComments: this.#commentsBetween(state.lastRuleEnd, child.loc.start.offset),
     }
+    const nested = this.#findNestedPrefix(match.group, child)
 
-    match.group.children.push(group)
+    switch (nested) {
+      case null:
+        match.group.children.push(group)
+
+        return {
+          items: state.items,
+          stack: [...state.stack.slice(0, match.stackLength), group],
+          lastRuleEnd: child.loc.end.offset,
+        }
+      default: {
+        const nestedChild = { ...group, prelude: nested.childPrelude }
+        const parent = {
+          ...nested.parent,
+          children: [nested.previous, nestedChild],
+        }
+
+        match.group.children.splice(-1, 1, parent)
+
+        return {
+          items: state.items,
+          stack: [...state.stack.slice(0, match.stackLength), parent, nestedChild],
+          lastRuleEnd: child.loc.end.offset,
+        }
+      }
+    }
+  }
+
+  /**
+   * Wrap the last child of a group and a rule in a deeper shared prefix.
+   *
+   * @param {Object} group - Matching group.
+   * @param {import("css-tree").CssNode} child - Child style rule.
+   * @returns {{parent: Object, previous: Object, childPrelude: string} | null} Nested group data, or null without a deeper prefix.
+   */
+  #findNestedPrefix(group, child) {
+    const previous = group.children.at(-1)
+
+    switch (previous) {
+      case undefined:
+        return null
+      default:
+        break
+    }
+
+    const nodes = findSharedPrefixNodesForSelectors(findGroupSelectors(previous), [
+      ...child.prelude.children,
+    ])
+
+    switch (nodes) {
+      case null:
+        return null
+      default:
+        break
+    }
+
+    const prefix = findPrefixData(this.#code, findGroupSelectors(group), nodes)
+
+    switch (prefix) {
+      case null:
+        return null
+      default:
+        break
+    }
+
+    const prelude = findNestedPreludeForSelectors(
+      this.#code,
+      [prefix.selector],
+      child,
+      this.#comments,
+    )
+    const rebased = rebaseGroup(this.#code, previous, prefix.selector, this.#comments)
 
     return {
-      items: state.items,
-      stack: [...state.stack.slice(0, match.stackLength), group],
-      lastRuleEnd: child.loc.end.offset,
+      parent: {
+        node: null,
+        selector: prefix.selector,
+        prelude: prefix.prelude,
+        leadingComments: previous.leadingComments,
+      },
+      previous: { ...rebased, leadingComments: [] },
+      childPrelude: prelude,
     }
   }
 

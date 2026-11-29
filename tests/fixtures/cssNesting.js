@@ -108,6 +108,22 @@ export const cssNestingFixtures = [
       input[type="search"] { color: rebeccapurple; }`,
   },
   {
+    name: "nest a deeper shared prefix below a shared prefix",
+    html: `
+      <div class="root">
+        <p class="b">B</p>
+        <div class="a">
+          <table>
+            <tbody><tr><td>cell</td><th>head</th></tr></tbody>
+          </table>
+        </div>
+      </div>`,
+    css: `
+      .root .b { color: red; }
+      .root .a table { color: blue; }
+      .root .a tbody td, .root .a tbody th { color: green; }`,
+  },
+  {
     name: "nest rules with a zero-specificity prefix",
     html: `
       <div class="alpha"><span class="target">A</span><span class="other">B</span></div>
