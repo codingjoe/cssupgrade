@@ -144,6 +144,30 @@ export const cssNestingFixtures = [
       .card + .card { opacity: 0.5; }`,
   },
   {
+    name: "nest rules inside an existing style rule",
+    html: `
+      <div id="djDebug">
+        <div class="djdt-theme-icons">
+          <svg class="theme-light" width="10" height="10"></svg>
+          <svg width="10" height="10"></svg>
+        </div>
+      </div>`,
+    css: `
+      #djDebug {
+        .djdt-theme-icons {
+          display: grid;
+          margin-left: auto;
+        }
+        .djdt-theme-icons svg {
+          grid-area: 1 / 1;
+          width: 1rem;
+        }
+        .djdt-theme-icons svg.theme-light {
+          color: rebeccapurple;
+        }
+      }`,
+  },
+  {
     name: "nest interactive states",
     html: `<button class="button"><span class="label">A</span></button>`,
     hover: [".button"],

@@ -103,8 +103,8 @@ For more information about Baseline browser support, visit [web.dev/baseline][ba
 ## Transformations
 
 > [!NOTE]
-> A transformation applies only to CSS that the parser accepts. Unknown at-rules
-> and invalid declarations stay unchanged.
+> A transformation applies to CSS that the parser accepts. Unknown at-rules and
+> invalid declarations stay unchanged.
 
 Rules that cannot nest keep their original text.
 
@@ -138,9 +138,9 @@ Rules that cannot nest keep their original text.
 +}
 ```
 
-Only adjacent rules are nested, so the cascade order stays the same.
+Adjacent rules are nested, so the cascade order stays the same.
 Every child selector must repeat a parent selector or a shared selector prefix, and all parent selectors must have the same specificity.
-Rules inside `@media`, `@supports`, `@container`, `@layer`, `@scope`, and `@starting-style` blocks are nested as well.
+Rules inside existing style rules, `@media`, `@supports`, `@container`, `@layer`, `@scope`, and `@starting-style` blocks are nested as well.
 
 ```css
 /* Not transformed - `@keyframes` children are keyframe selectors */

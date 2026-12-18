@@ -23,10 +23,38 @@ describe("parseCss", () => {
     )
   })
 
-  test("parse nested rules as raw declarations", () => {
+  test("parse nested rules", () => {
     const { ast } = parseCss(".a { .b { color: red } }")
 
-    assert.equal(ast.children.first.block.children.first.type, "Raw")
+    assert.equal(ast.children.first.block.children.first.type, "Rule")
+  })
+
+  test("parse nested rules with type selectors and pseudo-classes", () => {
+    const { ast } = parseCss(".a { a:hover { color: red } }")
+
+    assert.equal(ast.children.first.block.children.first.type, "Rule")
+    assert.equal(ast.children.first.block.children.first.prelude.type, "SelectorList")
+  })
+
+  test("parse a declaration with a raw value", () => {
+    const { ast } = parseCss(".a { foo: url(x y); }")
+
+    assert.equal(ast.children.first.block.children.first.type, "Declaration")
+  })
+
+  test("parse a declaration with a raw block value", () => {
+    const { ast } = parseCss(".a { color: { red }; }")
+
+    assert.equal(ast.children.first.block.children.first.type, "Declaration")
+  })
+
+  test("parse declarations and nested rules in order", () => {
+    const { ast } = parseCss(".a { color: red; .b { color: blue } }")
+
+    assert.deepEqual(
+      Array.from(ast.children.first.block.children, (child) => child.type),
+      ["Declaration", "Rule"],
+    )
   })
 
   test("parse a custom property with a block value as a declaration", () => {
