@@ -1,5 +1,19 @@
 import * as csstree from "css-tree"
 
+const {
+  AtKeyword,
+  Comment,
+  LeftCurlyBracket,
+  RightCurlyBracket,
+  Semicolon,
+  WhiteSpace,
+} = csstree.tokenTypes
+
+/**
+ * Character code of the nesting selector.
+ */
+const ampersandCode = 0x26
+
 /**
  * @typedef {Object} SourceRange
  * @property {number} start - Offset of the first character.
@@ -24,6 +38,113 @@ export function isEqualSelectorNode(left, right) {
 }
 
 /**
+ * Consume the current token range as a raw block item.
+ *
+ * @this {Object} Active css-tree parser.
+ * @returns {import("css-tree").CssNode} Raw node.
+ */
+function consumeRawBlockItem() {
+  return this.Raw(null, true)
+}
+
+/**
+ * Consume the current token range as a raw declaration.
+ *
+ * @this {Object} Active css-tree parser.
+ * @returns {import("css-tree").CssNode} Raw node.
+ */
+function consumeRawDeclaration() {
+  return this.Raw(this.consumeUntilSemicolonIncluded, true)
+}
+
+/**
+ * Consume a declaration, a nested style rule, or a raw declaration.
+ *
+ * @this {Object} Active css-tree parser.
+ * @returns {import("css-tree").CssNode} Declaration, nested rule, or Raw node.
+ */
+function consumeStyleBlockItem() {
+  if (this.isDelim(ampersandCode)) {
+    return this.parseWithFallback(this.Rule, consumeRawBlockItem)
+  }
+
+  if (this.tokenType === Semicolon) {
+    return consumeRawDeclaration.call(this)
+  }
+
+  const startToken = this.tokenIndex
+  let blockItem
+
+  try {
+    blockItem = this.Declaration()
+  } catch {
+    this.skip(startToken - this.tokenIndex)
+    blockItem = this.parseWithFallback(this.Rule, consumeRawDeclaration)
+  }
+
+  if (this.tokenType === Semicolon) {
+    this.next()
+  }
+
+  return blockItem
+}
+
+/**
+ * Parse a block, including nested style rules inside style blocks.
+ *
+ * @this {Object} Active css-tree parser.
+ * @param {boolean} isStyleBlock - Whether the block holds declarations.
+ * @returns {import("css-tree").CssNode} Block node.
+ */
+function parseBlockWithNestedRules(isStyleBlock) {
+  const start = this.tokenStart
+  const children = this.createList()
+
+  this.eat(LeftCurlyBracket)
+
+  scan: while (!this.eof) {
+    switch (this.tokenType) {
+      case RightCurlyBracket:
+        break scan
+      case WhiteSpace:
+      case Comment:
+        this.next()
+        break
+      case AtKeyword:
+        children.push(
+          this.parseWithFallback(
+            this.Atrule.bind(this, isStyleBlock),
+            consumeRawBlockItem,
+          ),
+        )
+        break
+      default:
+        if (isStyleBlock) {
+          children.push(consumeStyleBlockItem.call(this))
+        } else {
+          children.push(this.parseWithFallback(this.Rule, consumeRawBlockItem))
+        }
+    }
+  }
+
+  if (!this.eof) {
+    this.eat(RightCurlyBracket)
+  }
+
+  return {
+    type: "Block",
+    loc: this.getLocation(start, this.tokenStart),
+    children,
+  }
+}
+
+const nestedRuleSyntax = csstree.fork({
+  node: {
+    Block: { parse: parseBlockWithNestedRules },
+  },
+})
+
+/**
  * Record the range of every comment in the source text.
  *
  * @param {SourceRange[]} comments - Collected comment ranges.
@@ -45,7 +166,7 @@ export function parseCss(css) {
   const comments = []
 
   return {
-    ast: csstree.parse(css, {
+    ast: nestedRuleSyntax.parse(css, {
       positions: true,
       onComment: recordComment.bind(null, comments),
     }),

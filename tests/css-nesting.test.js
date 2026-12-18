@@ -462,6 +462,71 @@ describe("cssNesting", () => {
     assert.equal(transform(input).modified, false)
   })
 
+  test("leave a nesting selector inside a style rule unchanged", () => {
+    const input = `.a {
+  color: red;
+  & .b { color: blue; }
+}`
+
+    assert.equal(transform(input).modified, false)
+  })
+
+  test("nest rules inside an existing style rule", () => {
+    assertTransform(
+      `#djDebug {
+  .djdt-theme-icons {
+    display: grid;
+    margin-left: auto;
+  }
+  .djdt-theme-icons svg {
+    grid-area: 1 / 1;
+    height: 1rem;
+    width: 1rem;
+  }
+  .djdt-theme-icons svg.theme-light {
+    color: light-dark(#fff, transparent);
+  }
+}`,
+      `#djDebug {
+  .djdt-theme-icons {
+    display: grid;
+    margin-left: auto;
+    svg {
+      grid-area: 1 / 1;
+      height: 1rem;
+      width: 1rem;
+      &.theme-light {
+        color: light-dark(#fff, transparent);
+      }
+    }
+  }
+}`,
+    )
+  })
+
+  test("nest rules inside a nested style rule with declarations", () => {
+    assertTransform(
+      `.parent {
+  color: red;
+  .child {
+    color: blue;
+  }
+  .child .grandchild {
+    color: green;
+  }
+}`,
+      `.parent {
+  color: red;
+  .child {
+    color: blue;
+    .grandchild {
+      color: green;
+    }
+  }
+}`,
+    )
+  })
+
   test("leave a parent with a comment in its prelude unchanged", () => {
     const input = `.a /* keep */ { color: red; }
 .a .b { color: blue; }`

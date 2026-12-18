@@ -1053,7 +1053,7 @@ class NestingModernizer {
   }
 
   /**
-   * Render an untouched node, descending into nestable at-rule blocks.
+   * Render an untouched node, descending into style rules and nestable at-rule blocks.
    *
    * @param {import("css-tree").CssNode} node - Syntax tree node.
    * @returns {string} Rendered node.
@@ -1062,6 +1062,8 @@ class NestingModernizer {
     switch (node.type) {
       case "Atrule":
         return this.#renderAtRule(node)
+      case "Rule":
+        return this.#renderWithNestedRules(node)
       default:
         return this.#code.slice(node.loc.start.offset, node.loc.end.offset)
     }
@@ -1079,17 +1081,26 @@ class NestingModernizer {
         return this.#code.slice(atrule.loc.start.offset, atrule.loc.end.offset)
       case !styleRuleAtRules.has(atrule.name.toLowerCase()):
         return this.#code.slice(atrule.loc.start.offset, atrule.loc.end.offset)
-      default: {
-        const blockStart = atrule.block.loc.start.offset
-        const closeBrace = this.#findClosingBrace(atrule.block)
-
-        return (
-          this.#code.slice(atrule.loc.start.offset, blockStart + 1) +
-          this.#renderChildren(atrule.block.children, blockStart + 1, closeBrace) +
-          this.#code.slice(closeBrace, atrule.loc.end.offset)
-        )
-      }
+      default:
+        return this.#renderWithNestedRules(atrule)
     }
+  }
+
+  /**
+   * Render a node and nest the rules of its block.
+   *
+   * @param {import("css-tree").CssNode} node - Rule or at-rule node with a block.
+   * @returns {string} Rendered node.
+   */
+  #renderWithNestedRules(node) {
+    const blockStart = node.block.loc.start.offset
+    const closeBrace = this.#findClosingBrace(node.block)
+
+    return (
+      this.#code.slice(node.loc.start.offset, blockStart + 1) +
+      this.#renderChildren(node.block.children, blockStart + 1, closeBrace) +
+      this.#code.slice(closeBrace, node.loc.end.offset)
+    )
   }
 
   /**

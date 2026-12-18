@@ -23,10 +23,19 @@ describe("parseCss", () => {
     )
   })
 
-  test("parse nested rules as raw declarations", () => {
+  test("parse nested rules", () => {
     const { ast } = parseCss(".a { .b { color: red } }")
 
-    assert.equal(ast.children.first.block.children.first.type, "Raw")
+    assert.equal(ast.children.first.block.children.first.type, "Rule")
+  })
+
+  test("parse declarations and nested rules in order", () => {
+    const { ast } = parseCss(".a { color: red; .b { color: blue } }")
+
+    assert.deepEqual(
+      Array.from(ast.children.first.block.children, (child) => child.type),
+      ["Declaration", "Rule"],
+    )
   })
 
   test("parse a custom property with a block value as a declaration", () => {
