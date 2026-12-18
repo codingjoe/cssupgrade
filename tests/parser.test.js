@@ -29,6 +29,25 @@ describe("parseCss", () => {
     assert.equal(ast.children.first.block.children.first.type, "Rule")
   })
 
+  test("parse nested rules with type selectors and pseudo-classes", () => {
+    const { ast } = parseCss(".a { a:hover { color: red } }")
+
+    assert.equal(ast.children.first.block.children.first.type, "Rule")
+    assert.equal(ast.children.first.block.children.first.prelude.type, "SelectorList")
+  })
+
+  test("parse a declaration with a raw value", () => {
+    const { ast } = parseCss(".a { foo: url(x y); }")
+
+    assert.equal(ast.children.first.block.children.first.type, "Declaration")
+  })
+
+  test("parse a declaration with a raw block value", () => {
+    const { ast } = parseCss(".a { color: { red }; }")
+
+    assert.equal(ast.children.first.block.children.first.type, "Declaration")
+  })
+
   test("parse declarations and nested rules in order", () => {
     const { ast } = parseCss(".a { color: red; .b { color: blue } }")
 

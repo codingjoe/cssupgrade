@@ -82,6 +82,24 @@ function consumeStyleBlockItem() {
     blockItem = this.parseWithFallback(this.Rule, consumeRawDeclaration)
   }
 
+  const endToken = this.tokenIndex
+
+  if (
+    blockItem.type === "Declaration" &&
+    !blockItem.property.startsWith("--") &&
+    blockItem.value.type === "Raw" &&
+    blockItem.value.value.includes("{")
+  ) {
+    this.skip(startToken - this.tokenIndex)
+    const rule = this.parseWithFallback(this.Rule, consumeRawDeclaration)
+
+    if (rule.prelude?.type === "SelectorList") {
+      blockItem = rule
+    } else {
+      this.skip(endToken - this.tokenIndex)
+    }
+  }
+
   if (this.tokenType === Semicolon) {
     this.next()
   }

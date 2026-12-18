@@ -527,6 +527,27 @@ describe("cssNesting", () => {
     )
   })
 
+  test("nest pseudo-class type selectors inside a style rule", () => {
+    assertTransform(
+      `.parent {
+  a:hover {
+    color: red;
+  }
+  a:hover span {
+    color: blue;
+  }
+}`,
+      `.parent {
+  a:hover {
+    color: red;
+    span {
+      color: blue;
+    }
+  }
+}`,
+    )
+  })
+
   test("leave a parent with a comment in its prelude unchanged", () => {
     const input = `.a /* keep */ { color: red; }
 .a .b { color: blue; }`
