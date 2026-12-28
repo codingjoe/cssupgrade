@@ -1,6 +1,6 @@
 ---
 name: cssupgrade
-description: CSSupgrade auto-updates CSS syntax to new features based on browser support. Use when the user asks to update, upgrade, or refresh CSS syntax.
+description: CSSupgrade auto-updates CSS syntax to new features based on browser support. Use when the user asks to adopt newer CSS syntax supported by the target browsers.
 allowed-tools: Bash(npx -y cssupgrade *) Read
 ---
 
